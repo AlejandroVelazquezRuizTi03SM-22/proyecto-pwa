@@ -271,17 +271,26 @@ const renderRequestForm = () => {
         const shortCode = "P-" + Math.floor(1000 + Math.random() * 9000);
         let tokenInfo = { type: 'offline', code: shortCode, data: requestData };
 
-        // Notificación Push Local
-        if ("Notification" in window) {
-            if (Notification.permission === "granted") {
-                new Notification("Pedido Generado", { body: `Tu código es ${shortCode}` });
-            } else if (Notification.permission !== "denied") {
-                Notification.requestPermission().then(permission => {
-                    if (permission === "granted") {
-                        new Notification("Pedido Generado", { body: `Tu código es ${shortCode}` });
-                    }
-                });
+        // Guardar y Renderizar PRIMERO para asegurar que el usuario vea su código
+        localStorage.setItem(ACTIVE_REQUEST_KEY, JSON.stringify(tokenInfo));
+        clearCart();
+        renderActiveTokenView();
+
+        // Intentar Notificación (No bloqueante)
+        try {
+            if ("serviceWorker" in navigator && "Notification" in window) {
+                const permission = await Notification.requestPermission();
+                if (permission === "granted") {
+                    const reg = await navigator.serviceWorker.ready;
+                    reg.showNotification("Pedido Generado", {
+                        body: `Tu código es ${shortCode}`,
+                        icon: '/images/icon.png',
+                        vibrate: [200, 100, 200]
+                    });
+                }
             }
+        } catch (e) {
+            console.warn("No se pudo enviar notificación:", e);
         }
 
         if (navigator.onLine && window.db && window.firebase) {
@@ -290,12 +299,11 @@ const renderRequestForm = () => {
                     ...requestData, code: shortCode, status: 'pending'
                 });
                 tokenInfo.type = 'online';
+                // Actualizar estado a Online si tuvo éxito
+                localStorage.setItem(ACTIVE_REQUEST_KEY, JSON.stringify(tokenInfo));
+                renderActiveTokenView();
             } catch (err) { console.log("Offline fallback"); }
         }
-
-        localStorage.setItem(ACTIVE_REQUEST_KEY, JSON.stringify(tokenInfo));
-        clearCart();
-        renderActiveTokenView();
     });
 };
 
